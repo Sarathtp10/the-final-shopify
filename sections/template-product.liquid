@@ -1,0 +1,214 @@
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@12/swiper-bundle.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/swiper@12/swiper-bundle.min.js"></script>
+
+{% assign selected_variant = product.selected_or_first_available_variant %}
+
+<style>
+  .swiper-button-prev,
+  .swiper-button-next {
+    color: black;
+    top: auto !important;
+    transform: translateY(-50%);
+    height: 28px;
+  }
+  .swiper-button-prev::after,
+  .swiper-button-next::after {
+    font-size: 20px;
+  }
+  .swiper-pagination {
+    bottom: 10px !important;
+  }
+  .swiper-pagination-bullet-active {
+    background: black !important;
+  }
+  .product--information {
+    height: fit-content;
+  }
+</style>
+
+<div class="max-w-6xl mx-auto my-8">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+
+    <!-- ================== PRODUCT IMAGES ================== -->
+    <div class="product--medias">
+
+      <!-- Desktop images -->
+      <div class="hidden md:block">
+        {% for media in product.media %}
+          <div class="h-100 overflow-hidden p-2">
+            {% render 'product-media', media: media %}
+          </div>
+        {% endfor %}
+      </div>
+
+      <!-- Mobile Swiper -->
+      <div class="md:hidden">
+        <div class="swiper h-94">
+          <div class="swiper-wrapper">
+            {% for media in product.media %}
+              <div class="swiper-slide">
+                <div class="h-80 overflow-hidden p-2">
+                  {% render 'product-media', media: media %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="swiper-pagination"></div>
+          <div class="swiper-button-prev"></div>
+          <div class="swiper-button-next"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ================== PRODUCT INFO ================== -->
+    <div class="product--information sticky top-5 p-2">
+
+      {% form 'product', product %}
+        <input type="hidden" name="id" value="{{ selected_variant.id }}">
+
+        {% for block in section.blocks %}
+          {% case block.type %}
+            {% when 'vendor' %}
+              <div class="my-3">
+                <span class="text-xs text-gray-500">{{ product.vendor }}</span>
+              </div>
+
+            {% when 'title' %}
+              <div class="my-3">
+                <h1 class="text-3xl text-gray-700">{{ product.title }}</h1>
+              </div>
+
+            {% when 'price' %}
+              <!-- PRICE -->
+              <div class="my-3">
+                {% if selected_variant.compare_at_price > selected_variant.price %}
+                  <span class="line-through text-gray-500">
+                    {{ selected_variant.compare_at_price | money }}
+                  </span>
+                {% endif %}
+
+                <span class="text-xl font-semibold variant-price">
+                  {{ selected_variant.price | money }}
+                </span>
+              </div>
+
+            {% when 'variant_selector' %}
+              <!-- VARIANT SELECTORS -->
+              <div class="my-3">
+                {% unless product.has_only_default_variant %}
+                  {% for option in product.options_with_values %}
+                    <label class="block mt-3">{{ option.name }}</label>
+                    <select name="options[{{ option.name | escape }}]" class="w-full border px-3 py-3">
+                      {% for value in option.values %}
+                        <option value="{{ value }}" {% if option.selected_value == value %}selected{% endif %}>
+                          {{ value }}
+                        </option>
+                      {% endfor %}
+                    </select>
+                  {% endfor %}
+                {% endunless %}
+              </div>
+
+            {% when 'quantity' %}
+              <!-- QUANTITY -->
+              <div class="my-3">
+                <label class="block mt-4">Quantity</label>
+                <input type="number" name="quantity" min="1" value="1" class="w-full border px-3 py-3">
+              </div>
+
+            {% when 'description' %}
+              <p class="my-4 text-gray-600">{{ product.description }}</p>
+
+            {% when 'checkout_button' %}
+              <!-- ADD TO CART -->
+              <button
+                type="submit"
+                name="add"
+                class="w-full px-6 py-4 bg-gray-900 text-white hover:bg-gray-700"
+                {% unless selected_variant.available %}disabled{% endunless %}>
+                {% if selected_variant.available %}
+                  Add to cart
+                {% else %}
+                  Sold out
+                {% endif %}
+              </button>
+          {% endcase %}
+        {% endfor %}
+
+      {% endform %}
+    </div>
+  </div>
+</div>
+
+<!-- ================== JAVASCRIPT ================== -->
+<script>
+  new Swiper(".swiper", {
+    loop: true,
+    spaceBetween: 10,
+    speed: 500,
+    pagination: { el: ".swiper-pagination", clickable: true },
+    navigation: { nextEl: ".swiper-button-next", prevEl: ".swiper-button-prev" },
+  });
+
+  (function () {
+    const productData = {{ product | json }};
+    const section = document.querySelector(".product--information");
+    if (!section) return;
+    
+    const selects = section.querySelectorAll('select[name^="options"]');
+    const hiddenInput = section.querySelector("input[name=id]");
+    const priceEl = section.querySelector(".variant-price");
+    const cartBtn = section.querySelector("button[name=add]");
+    
+    function formatPrice(price) {
+      if (window.Shopify && Shopify.formatMoney) {
+        return Shopify.formatMoney(price, "{{ shop.money_format }}");
+      } else {
+        return (price / 100).toLocaleString("en-IN", {
+          style: "currency",
+          currency: "{{ shop.currency }}"
+        });
+      }
+    }
+    
+    function updateVariant() {
+      const selectedOptions = [...selects].map(s => s.value);
+      const selectedVariant = productData.variants.find(variant =>
+        variant.options.every((opt, i) => opt === selectedOptions[i])
+      );
+      
+      if (!selectedVariant) return;
+      
+      hiddenInput.value = selectedVariant.id;
+      priceEl.innerHTML = formatPrice(selectedVariant.price);
+      
+      if (!selectedVariant.available) {
+        cartBtn.textContent = "Sold Out";
+        cartBtn.disabled = true;
+      } else {
+        cartBtn.textContent = "Add to cart";
+        cartBtn.disabled = false;
+      }
+    }
+    
+    selects.forEach(select => select.addEventListener("change", updateVariant));
+    updateVariant();
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "product",
+  "blocks": [
+    { "type": "vendor", "name": "Vendor" },
+    { "type": "title", "name": "Title" },
+    { "type": "price", "name": "Price" },
+    { "type": "variant_selector", "name": "Variant Selector" },
+    { "type": "quantity", "name": "Quantity" },
+    { "type": "description", "name": "Description" },
+    { "type": "checkout_button", "name": "Checkout Button" }
+  ]
+}
+{% endschema %}
+
